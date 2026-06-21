@@ -36,10 +36,10 @@ export default function LoginPage() {
   return (
     <AuthLayout
       title="Welcome back"
-      subtitle="Sign in with Google or your email and password"
+      subtitle="Sign in with Google or your email and password. Employees: use the login provided by your admin."
       footer={
         <>
-          Don&apos;t have an account? <AuthLink to="/register">Create one</AuthLink>
+          Institution admin? <AuthLink to="/register">Register your institution</AuthLink>
         </>
       }
     >

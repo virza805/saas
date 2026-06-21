@@ -8,11 +8,11 @@ import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
-import { ActiveModule } from './types';
+import type { HrmModule } from './types/hrm';
 
 function ModulePage() {
   const { module = 'dashboard' } = useParams<{ module: string }>();
-  return <DashboardLayout module={module as ActiveModule} />;
+  return <DashboardLayout module={module as HrmModule} />;
 }
 
 export default function App() {

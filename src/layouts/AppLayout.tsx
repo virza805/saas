@@ -1,51 +1,36 @@
 import { useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { ActiveModule } from '../types';
 import { useAuth } from '../context/AuthContext';
 import Sidebar from '../components/Sidebar';
+import type { HrmModule } from '../types/hrm';
 
-const moduleTitle: Record<ActiveModule, string> = {
+const moduleTitles: Record<string, string> = {
   dashboard: 'Dashboard',
-  diary: 'Smart Diary',
-  students: 'Students',
-  progress: 'Progress Tracker',
-  payments: 'Payments',
-  resources: 'Resource Library',
+  institutions: 'Institutions',
+  employees: 'Employees',
+  attendance: 'Attendance',
+  leave: 'Leave',
+  payroll: 'Payroll',
+  expenses: 'Expenses',
+  reports: 'Reports',
+  'work-summary': 'Work Summary',
   'import-export': 'Import/Export',
   profile: 'Profile',
 };
 
-function pathToModule(pathname: string): ActiveModule {
+function pathToModule(pathname: string): HrmModule {
   const segment = pathname.replace(/^\//, '').split('/')[0] || 'dashboard';
-  const valid: ActiveModule[] = [
-    'dashboard',
-    'diary',
-    'students',
-    'progress',
-    'payments',
-    'resources',
-    'import-export',
-    'profile',
-  ];
-  return valid.includes(segment as ActiveModule) ? (segment as ActiveModule) : 'dashboard';
+  return (segment as HrmModule) || 'dashboard';
 }
 
 export default function AppLayout() {
-  const { user, profile, signOut } = useAuth();
+  const { signOut } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const activeModule = pathToModule(location.pathname);
-  const title = moduleTitle[activeModule];
-
-  const instructor = {
-    id: user?.id ?? 'local',
-    full_name: profile?.full_name ?? user?.email?.split('@')[0] ?? 'Instructor',
-    email: user?.email ?? '',
-    hourly_rate: profile?.hourly_rate ?? 42,
-    avatar: profile?.avatar_url ?? undefined,
-  };
+  const title = moduleTitles[activeModule] ?? 'Dashboard';
 
   const handleLogout = async () => {
     await signOut();
@@ -55,10 +40,7 @@ export default function AppLayout() {
   return (
     <div className="min-h-screen" style={{ backgroundColor: '#F5F0E6' }}>
       {mobileOpen && (
-        <div
-          className="fixed inset-0 z-20 bg-black/50 lg:hidden"
-          onClick={() => setMobileOpen(false)}
-        />
+        <div className="fixed inset-0 z-20 bg-black/50 lg:hidden" onClick={() => setMobileOpen(false)} />
       )}
 
       <div
@@ -66,7 +48,6 @@ export default function AppLayout() {
       >
         <Sidebar
           active={activeModule}
-          instructor={instructor}
           onLogout={handleLogout}
           onNavigate={(path) => {
             navigate(path);
@@ -86,43 +67,15 @@ export default function AppLayout() {
             className="w-9 h-9 rounded-xl flex items-center justify-center"
             style={{ backgroundColor: '#1B3B2F' }}
           >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="white"
-              strokeWidth={2}
-              className="w-5 h-5"
-            >
+            <svg viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth={2} className="w-5 h-5">
               <line x1="3" y1="6" x2="21" y2="6" />
               <line x1="3" y1="12" x2="21" y2="12" />
               <line x1="3" y1="18" x2="21" y2="18" />
             </svg>
           </button>
-          <div className="flex items-center gap-2">
-            <div
-              className="w-6 h-6 rounded-lg flex items-center justify-center"
-              style={{ backgroundColor: '#E8651C' }}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="white"
-                strokeWidth={2.5}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="w-3.5 h-3.5"
-              >
-                <circle cx="12" cy="12" r="10" />
-                <path d="M12 8v4l3 3" />
-              </svg>
-            </div>
-            <span
-              className="font-bold text-gray-900"
-              style={{ fontFamily: 'Manrope, sans-serif' }}
-            >
-              Trava
-            </span>
-          </div>
+          <span className="font-bold text-gray-900" style={{ fontFamily: 'Manrope, sans-serif' }}>
+            HRM
+          </span>
           <span className="text-gray-500 text-sm ml-1">/ {title}</span>
         </div>
 

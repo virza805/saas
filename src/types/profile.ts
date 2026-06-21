@@ -1,10 +1,12 @@
 export type Gender = 'male' | 'female' | 'other' | 'prefer_not_to_say' | '';
 
+export type UserRole = 'super_admin' | 'admin' | 'employee';
+
 export interface UserProfile {
   id: string;
   display_id: number;
+  role: UserRole;
   full_name: string | null;
-  hourly_rate: number;
   avatar_url: string | null;
   phone: string | null;
   address: string | null;

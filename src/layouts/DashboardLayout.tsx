@@ -1,143 +1,93 @@
-import { Navigate, useNavigate } from 'react-router-dom';
-import { ActiveModule } from '../types';
+import { Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { useInstructorData } from '../hooks/useInstructorData';
-import Dashboard from '../components/Dashboard';
-import DiaryView from '../components/DiaryView';
-import StudentsView from '../components/StudentsView';
-import ProgressView from '../components/ProgressView';
-import PaymentsView from '../components/PaymentsView';
-import ResourcesView from '../components/ResourcesView';
-import ImportExportView from '../components/ImportExportView';
+import type { HrmModule } from '../types/hrm';
+import AdminDashboard from '../components/admin/AdminDashboard';
+import EmployeesView from '../components/admin/EmployeesView';
+import EmployeeDashboard from '../components/employee/EmployeeDashboard';
+import PlaceholderView from '../components/PlaceholderView';
+import { SuperAdminDashboardWithStats } from '../components/super-admin/SuperAdminDashboard';
+import InstitutionsView from '../components/super-admin/InstitutionsView';
 import ProfilePage from '../pages/ProfilePage';
 
 interface DashboardLayoutProps {
-  module: ActiveModule;
+  module: HrmModule;
 }
 
-function LoadingState() {
-  return (
-    <div className="flex items-center justify-center py-24">
-      <p className="text-sm text-gray-500" style={{ fontFamily: 'Inter, sans-serif' }}>
-        Loading your data…
-      </p>
-    </div>
-  );
-}
+const SUPER_ADMIN_MODULES: HrmModule[] = ['dashboard', 'institutions', 'profile'];
+const ADMIN_MODULES: HrmModule[] = [
+  'dashboard',
+  'employees',
+  'attendance',
+  'leave',
+  'payroll',
+  'expenses',
+  'reports',
+  'import-export',
+  'profile',
+];
+const EMPLOYEE_MODULES: HrmModule[] = [
+  'dashboard',
+  'attendance',
+  'work-summary',
+  'leave',
+  'profile',
+];
 
 export default function DashboardLayout({ module }: DashboardLayoutProps) {
-  const navigate = useNavigate();
-  const { user, profile } = useAuth();
-  const data = useInstructorData();
+  const { profile } = useAuth();
+  const role = profile?.role ?? 'admin';
 
-  const validModules: ActiveModule[] = [
-    'dashboard',
-    'diary',
-    'students',
-    'progress',
-    'payments',
-    'resources',
-    'import-export',
-    'profile',
-  ];
+  const allowed =
+    role === 'super_admin'
+      ? SUPER_ADMIN_MODULES
+      : role === 'employee'
+        ? EMPLOYEE_MODULES
+        : ADMIN_MODULES;
 
-  if (!validModules.includes(module)) {
+  if (!allowed.includes(module)) {
     return <Navigate to="/dashboard" replace />;
   }
 
-  const instructor = {
-    id: user?.id ?? 'local',
-    full_name: profile?.full_name ?? user?.email?.split('@')[0] ?? 'Instructor',
-    email: user?.email ?? '',
-    hourly_rate: profile?.hourly_rate ?? 42,
-    avatar: profile?.avatar_url ?? undefined,
-  };
-
-  const setActive = (m: ActiveModule) => navigate(`/${m}`);
-
   if (module === 'profile') return <ProfilePage />;
 
+  if (role === 'super_admin') {
+    if (module === 'institutions') return <InstitutionsView />;
+    return <SuperAdminDashboardWithStats />;
+  }
+
+  if (role === 'employee') {
+    if (module === 'dashboard') return <EmployeeDashboard />;
+    if (module === 'attendance') {
+      return <PlaceholderView title="Attendance" phase="Smart Diary calendar — Phase 3" />;
+    }
+    if (module === 'work-summary') {
+      return <PlaceholderView title="Work Summary" phase="Daily Work History — Phase 3" />;
+    }
+    if (module === 'leave') {
+      return <PlaceholderView title="Leave" phase="Leave applications — Phase 3" />;
+    }
+  }
+
+  if (module === 'dashboard') return <AdminDashboard />;
+  if (module === 'employees') return <EmployeesView />;
+  if (module === 'attendance') {
+    return <PlaceholderView title="Attendance" phase="Manual logs + calendar — Phase 3" />;
+  }
+  if (module === 'leave') {
+    return <PlaceholderView title="Leave Management" phase="Phase 3" />;
+  }
+  if (module === 'payroll') {
+    return <PlaceholderView title="Payroll" phase="Phase 4" />;
+  }
+  if (module === 'expenses') {
+    return <PlaceholderView title="Expenses" phase="Phase 3" />;
+  }
+  if (module === 'reports') {
+    return <PlaceholderView title="Reports" phase="Phase 4" />;
+  }
   if (module === 'import-export') {
-    return <ImportExportView onDataChanged={data.reload} />;
+    return <PlaceholderView title="Import / Export" phase="Phase 4" />;
   }
 
-  if (data.loading) return <LoadingState />;
-
-  if (data.error) {
-    return (
-      <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-4 text-sm text-red-700">
-        {data.error}
-      </div>
-    );
-  }
-
-  if (module === 'dashboard') {
-    return (
-      <Dashboard
-        instructor={instructor}
-        students={data.students}
-        lessons={data.lessons}
-        payments={data.payments}
-        onNavigate={setActive}
-      />
-    );
-  }
-
-  if (module === 'diary') {
-    return (
-      <DiaryView
-        lessons={data.lessons}
-        students={data.students}
-        onAddLesson={data.addLesson}
-        onUpdateLesson={data.updateLesson}
-      />
-    );
-  }
-
-  if (module === 'students') {
-    return (
-      <StudentsView
-        students={data.students}
-        onAdd={data.addStudent}
-        onUpdate={data.updateStudent}
-        onDelete={data.deleteStudent}
-      />
-    );
-  }
-
-  if (module === 'progress') {
-    return (
-      <ProgressView
-        students={data.students}
-        progress={data.progress}
-        onUpdateProgress={data.updateProgress}
-      />
-    );
-  }
-
-  if (module === 'payments') {
-    return (
-      <PaymentsView
-        students={data.students}
-        payments={data.payments}
-        lessons={data.lessons}
-        instructor={instructor}
-        onAddPayment={data.addPayment}
-        onMarkPaid={data.markPaid}
-      />
-    );
-  }
-
-  if (module === 'resources') {
-    return (
-      <ResourcesView
-        resources={data.resources}
-        students={data.students}
-        onAdd={data.addResource}
-        onDelete={data.deleteResource}
-      />
-    );
-  }
-
-  return null;
+  return <Navigate to="/dashboard" replace />;
 }

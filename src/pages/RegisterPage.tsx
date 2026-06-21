@@ -58,8 +58,9 @@ export default function RegisterPage() {
         }
       >
         <div className="rounded-xl bg-green-50 border border-green-200 px-4 py-4 text-sm text-green-800">
-          Account created for <strong>{email}</strong>. If your project requires email
-          confirmation, open the link in your inbox, then sign in.
+          Institution registered for <strong>{email}</strong>. Your status is <strong>Passed</strong>{' '}
+          (pending approval). A Super Admin must set your account to <strong>Active</strong> before
+          you can sign in. If email confirmation is enabled, confirm your email first.
         </div>
         <button
           type="button"
@@ -75,15 +76,15 @@ export default function RegisterPage() {
 
   return (
     <AuthLayout
-      title="Create account"
-      subtitle="Sign up with Google or create an account with email"
+      title="Register institution"
+      subtitle="Sign up as an institution admin. Your account will be pending until a Super Admin activates it."
       footer={
         <>
           Already have an account? <AuthLink to="/login">Sign in</AuthLink>
         </>
       }
     >
-      <GoogleSignInButton label="Sign up with Google" />
+      <GoogleSignInButton label="Sign up with Google" adminSignup />
       <AuthDivider />
 
       <form onSubmit={handleSubmit} className="space-y-4">

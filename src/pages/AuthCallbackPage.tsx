@@ -6,7 +6,7 @@ import { supabase } from '../lib/supabase';
 export default function AuthCallbackPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { session, loading } = useAuth();
+  const { session, loading, refreshProfile } = useAuth();
   const [error, setError] = useState<string | null>(null);
 
   const next = searchParams.get('next') ?? '/dashboard';
@@ -15,8 +15,17 @@ export default function AuthCallbackPage() {
   useEffect(() => {
     if (loading) return;
 
-    const finish = (hasSession: boolean) => {
+    const finish = async (hasSession: boolean) => {
       if (hasSession) {
+        const adminSignup = sessionStorage.getItem('hrm_admin_signup') === '1';
+        if (adminSignup) {
+          sessionStorage.removeItem('hrm_admin_signup');
+          const { data: { user } } = await supabase.auth.getUser();
+          if (user) {
+            await supabase.auth.updateUser({ data: { intended_role: 'admin' } });
+          }
+        }
+        await refreshProfile();
         navigate(safeNext, { replace: true });
       } else {
         setError('Google sign-in could not be completed. Try again or use email.');
@@ -35,7 +44,7 @@ export default function AuthCallbackPage() {
       }
       finish(!!s);
     });
-  }, [loading, session, navigate, safeNext]);
+  }, [loading, session, navigate, safeNext, refreshProfile]);
 
   return (
     <div

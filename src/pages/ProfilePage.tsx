@@ -12,7 +12,7 @@ const GENDER_OPTIONS: { value: Gender; label: string }[] = [
 ];
 
 export default function ProfilePage() {
-  const { user, profile, profileLoading, updateProfile, updatePassword, uploadAvatar } =
+  const { user, profile, profileLoading, institution, updateProfile, updatePassword, uploadAvatar } =
     useAuth();
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -134,6 +134,9 @@ export default function ProfilePage() {
     .slice(0, 2)
     .toUpperCase();
 
+  const isAdmin = profile?.role === 'admin';
+  const canUploadAvatar = profile?.role !== 'admin';
+
   return (
     <div className="space-y-8 max-w-3xl">
       <div>
@@ -172,6 +175,7 @@ export default function ProfilePage() {
             value={formatDisplayId(profile?.display_id)}
           />
           <InfoRow label="Email" value={user?.email ?? '—'} />
+          <InfoRow label="Role" value={profile?.role ?? '—'} />
           <InfoRow
             label="Member since"
             value={
@@ -189,6 +193,19 @@ export default function ProfilePage() {
             }
           />
         </dl>
+        {isAdmin && institution?.logo_url && (
+          <div className="mt-4 pt-4 border-t border-black/5">
+            <p className="text-xs text-gray-400 font-medium uppercase tracking-wide mb-2">
+              Institution logo
+            </p>
+            <img
+              src={institution.logo_url}
+              alt="Institution logo"
+              className="h-16 w-16 rounded-xl object-cover border border-black/10"
+            />
+            <p className="text-xs text-gray-400 mt-2">Only Super Admin can change the logo.</p>
+          </div>
+        )}
         <p className="text-xs text-gray-400 mt-4">Email cannot be changed here.</p>
       </section>
 
@@ -220,23 +237,29 @@ export default function ProfilePage() {
             </div>
           )}
           <div>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={handleAvatarChange}
-            />
-            <button
-              type="button"
-              onClick={() => fileRef.current?.click()}
-              disabled={uploading}
-              className="rounded-xl px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
-              style={{ backgroundColor: '#1B3B2F' }}
-            >
-              {uploading ? 'Uploading…' : 'Upload photo'}
-            </button>
-            <p className="text-xs text-gray-400 mt-1">JPG or PNG, max 2 MB</p>
+            {canUploadAvatar ? (
+              <>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={handleAvatarChange}
+                />
+                <button
+                  type="button"
+                  onClick={() => fileRef.current?.click()}
+                  disabled={uploading}
+                  className="rounded-xl px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
+                  style={{ backgroundColor: '#1B3B2F' }}
+                >
+                  {uploading ? 'Uploading…' : 'Upload photo'}
+                </button>
+                <p className="text-xs text-gray-400 mt-1">JPG or PNG, max 2 MB</p>
+              </>
+            ) : (
+              <p className="text-xs text-gray-400">Profile photo can only be changed by Super Admin.</p>
+            )}
           </div>
         </div>
 

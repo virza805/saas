@@ -4,11 +4,13 @@ import { useAuth } from '../context/AuthContext';
 interface GoogleSignInButtonProps {
   redirectPath?: string;
   label?: string;
+  adminSignup?: boolean;
 }
 
 export default function GoogleSignInButton({
   redirectPath = '/dashboard',
   label = 'Continue with Google',
+  adminSignup = false,
 }: GoogleSignInButtonProps) {
   const { signInWithGoogle } = useAuth();
   const [loading, setLoading] = useState(false);
@@ -17,7 +19,7 @@ export default function GoogleSignInButton({
   const handleClick = async () => {
     setError(null);
     setLoading(true);
-    const { error: err } = await signInWithGoogle(redirectPath);
+    const { error: err } = await signInWithGoogle(redirectPath, adminSignup);
     setLoading(false);
     if (err) setError(err);
   };

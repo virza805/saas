@@ -11,12 +11,21 @@ import type { Session, User } from '@supabase/supabase-js';
 import { getAuthCallbackUrl, getPasswordResetRedirectUrl } from '../lib/authRedirect';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { PROFILE_BUCKET } from '../lib/storage';
-import type { ProfileUpdate, UserProfile } from '../types/profile';
+import {
+  fetchEmployeeByUserId,
+  fetchInstitutionByAdmin,
+  fetchLatestAdminStatus,
+} from '../services/identity';
+import type { AccessState, Employee, Institution } from '../types/hrm';
+import type { ProfileUpdate, UserProfile, UserRole } from '../types/profile';
 
 interface AuthContextValue {
   session: Session | null;
   user: User | null;
   profile: UserProfile | null;
+  institution: Institution | null;
+  employeeRecord: Employee | null;
+  access: AccessState;
   loading: boolean;
   profileLoading: boolean;
   isConfigured: boolean;
@@ -26,14 +35,12 @@ interface AuthContextValue {
     email: string,
     password: string,
   ) => Promise<{ error: string | null }>;
-  signInWithGoogle: (redirectPath?: string) => Promise<{ error: string | null }>;
+  signInWithGoogle: (redirectPath?: string, adminSignup?: boolean) => Promise<{ error: string | null }>;
   resetPassword: (email: string) => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
   updateProfile: (updates: ProfileUpdate) => Promise<{ error: string | null }>;
-  updatePassword: (
-    newPassword: string,
-  ) => Promise<{ error: string | null }>;
+  updatePassword: (newPassword: string) => Promise<{ error: string | null }>;
   uploadAvatar: (file: File) => Promise<{ url: string | null; error: string | null }>;
 }
 
@@ -53,7 +60,7 @@ async function fetchProfile(userId: string): Promise<UserProfile | null> {
   const row = data as Record<string, unknown>;
   return {
     ...(row as UserProfile),
-    hourly_rate: Number(row.hourly_rate ?? 42),
+    role: (row.role as UserRole) ?? 'admin',
     display_id: Number(row.display_id ?? 0),
   };
 }
@@ -95,12 +102,16 @@ async function ensureProfile(user: User): Promise<UserProfile | null> {
     return profile;
   }
 
+  const intendedRole =
+    (user.user_metadata?.intended_role as string | undefined) ?? 'admin';
+
   const { data, error } = await supabase
     .from('profiles')
     .insert({
       id: user.id,
       full_name: fullName || null,
       avatar_url: avatarUrl,
+      role: intendedRole === 'employee' ? 'employee' : 'admin',
     })
     .select()
     .single();
@@ -112,26 +123,94 @@ async function ensureProfile(user: User): Promise<UserProfile | null> {
   const row = data as Record<string, unknown>;
   return {
     ...(row as UserProfile),
-    hourly_rate: Number(row.hourly_rate ?? 42),
+    role: (row.role as UserRole) ?? 'admin',
     display_id: Number(row.display_id ?? 0),
   };
+}
+
+async function resolveAccess(
+  profile: UserProfile,
+  institution: Institution | null,
+  employeeRecord: Employee | null,
+): Promise<AccessState> {
+  if (profile.role === 'super_admin') {
+    return { allowed: true };
+  }
+
+  if (profile.role === 'admin') {
+    const statusRow = await fetchLatestAdminStatus(profile.id);
+    const status = statusRow?.status ?? 'Passed';
+    if (status === 'Active') return { allowed: true, status };
+    if (status === 'Passed' || status === 'Registered') {
+      return { allowed: false, reason: 'pending_approval', status };
+    }
+    if (status === 'Cancelled') {
+      return { allowed: false, reason: 'cancelled', status };
+    }
+    return { allowed: false, reason: 'inactive', status };
+  }
+
+  if (profile.role === 'employee') {
+    const status = employeeRecord?.status ?? 'Registered';
+    if (status === 'Active') return { allowed: true, status };
+    if (status === 'Registered' || status === 'Passed') {
+      return { allowed: false, reason: 'pending_approval', status };
+    }
+    if (status === 'Cancelled') {
+      return { allowed: false, reason: 'cancelled', status };
+    }
+    return { allowed: false, reason: 'inactive', status };
+  }
+
+  void institution;
+  return { allowed: false, reason: 'unknown_role' };
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [institution, setInstitution] = useState<Institution | null>(null);
+  const [employeeRecord, setEmployeeRecord] = useState<Employee | null>(null);
+  const [access, setAccess] = useState<AccessState>({ allowed: false });
   const [loading, setLoading] = useState(true);
   const [profileLoading, setProfileLoading] = useState(false);
 
   const loadProfile = useCallback(async (u: User | null) => {
     if (!u) {
       setProfile(null);
+      setInstitution(null);
+      setEmployeeRecord(null);
+      setAccess({ allowed: false });
       return;
     }
     setProfileLoading(true);
     const p = await ensureProfile(u);
     setProfile(p);
+
+    let inst: Institution | null = null;
+    let emp: Employee | null = null;
+
+    if (p?.role === 'admin') {
+      inst = await fetchInstitutionByAdmin(u.id);
+      setInstitution(inst);
+      setEmployeeRecord(null);
+    } else if (p?.role === 'employee') {
+      emp = await fetchEmployeeByUserId(u.id);
+      setEmployeeRecord(emp);
+      if (emp) {
+        inst = await fetchInstitutionByAdmin(emp.admin_id);
+      }
+      setInstitution(inst);
+    } else {
+      setInstitution(null);
+      setEmployeeRecord(null);
+    }
+
+    if (p) {
+      const accessState = await resolveAccess(p, inst, emp);
+      setAccess(accessState);
+    }
     setProfileLoading(false);
   }, []);
 
@@ -157,6 +236,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loadProfile(s.user);
       } else {
         setProfile(null);
+        setInstitution(null);
+        setEmployeeRecord(null);
+        setAccess({ allowed: false });
       }
     });
 
@@ -179,29 +261,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { error } = await supabase.auth.signUp({
         email,
         password,
-        options: { data: { full_name: fullName } },
+        options: {
+          data: { full_name: fullName, intended_role: 'admin' },
+        },
       });
       return { error: error?.message ?? null };
     },
     [],
   );
 
-  const signInWithGoogle = useCallback(async (redirectPath = '/dashboard') => {
-    if (!isSupabaseConfigured) {
-      return { error: 'Supabase is not configured. Add keys to .env.local.' };
-    }
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        redirectTo: getAuthCallbackUrl(redirectPath),
-        queryParams: {
-          access_type: 'online',
-          prompt: 'select_account',
+  const signInWithGoogle = useCallback(
+    async (redirectPath = '/dashboard', adminSignup = false) => {
+      if (!isSupabaseConfigured) {
+        return { error: 'Supabase is not configured. Add keys to .env.local.' };
+      }
+      if (adminSignup) {
+        sessionStorage.setItem('hrm_admin_signup', '1');
+      }
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: getAuthCallbackUrl(redirectPath),
+          queryParams: {
+            access_type: 'online',
+            prompt: 'select_account',
+          },
         },
-      },
-    });
-    return { error: error?.message ?? null };
-  }, []);
+      });
+      return { error: error?.message ?? null };
+    },
+    [],
+  );
 
   const resetPassword = useCallback(async (email: string) => {
     if (!isSupabaseConfigured) {
@@ -216,6 +306,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     await supabase.auth.signOut();
     setProfile(null);
+    setInstitution(null);
+    setEmployeeRecord(null);
+    setAccess({ allowed: false });
   }, []);
 
   const refreshProfile = useCallback(async () => {
@@ -243,6 +336,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const uploadAvatar = useCallback(
     async (file: File) => {
       if (!user) return { url: null, error: 'Not signed in' };
+      if (profile?.role === 'admin') {
+        return { url: null, error: 'Profile photo can only be changed by Super Admin.' };
+      }
       const ext = file.name.split('.').pop() ?? 'jpg';
       const path = `${user.id}/avatar.${ext}`;
       const { error: uploadError } = await supabase.storage
@@ -259,7 +355,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (profileError) return { url: null, error: profileError };
       return { url, error: null };
     },
-    [user, updateProfile],
+    [user, profile, updateProfile],
   );
 
   const value = useMemo<AuthContextValue>(
@@ -267,6 +363,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       session,
       user,
       profile,
+      institution,
+      employeeRecord,
+      access,
       loading,
       profileLoading,
       isConfigured: isSupabaseConfigured,
@@ -284,6 +383,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       session,
       user,
       profile,
+      institution,
+      employeeRecord,
+      access,
       loading,
       profileLoading,
       signIn,

@@ -1,11 +1,12 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import PendingApprovalPage from '../pages/PendingApprovalPage';
 
 export default function ProtectedRoute() {
-  const { session, loading, isConfigured } = useAuth();
+  const { session, loading, profileLoading, isConfigured, access, profile } = useAuth();
   const location = useLocation();
 
-  if (loading) {
+  if (loading || profileLoading) {
     return (
       <div
         className="min-h-screen flex items-center justify-center"
@@ -39,8 +40,10 @@ export default function ProtectedRoute() {
           </h1>
           <p className="text-sm text-gray-500 mb-4">
             Copy <code className="text-xs bg-gray-100 px-1 rounded">.env.example</code> to{' '}
-            <code className="text-xs bg-gray-100 px-1 rounded">.env.local</code> and add your
-            project URL and anon key. Run <code className="text-xs bg-gray-100 px-1 rounded">supabase/schema.sql</code> in the SQL editor.
+            <code className="text-xs bg-gray-100 px-1 rounded">.env.local</code> and add your HRM
+            project URL and keys. Run{' '}
+            <code className="text-xs bg-gray-100 px-1 rounded">supabase/migrations/001_hrm_identity.sql</code>{' '}
+            in the SQL editor.
           </p>
         </div>
       </div>
@@ -49,6 +52,10 @@ export default function ProtectedRoute() {
 
   if (!session) {
     return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+
+  if (profile && !access.allowed) {
+    return <PendingApprovalPage />;
   }
 
   return <Outlet />;
